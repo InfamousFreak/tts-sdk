@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoiceVideo Test</title>
+<style>
+  body { font-family: system-ui; background: #111; color: #eee; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 16px; }
+  label { display: block; margin-bottom: 4px; font-size: 13px; color: #999; }
+  input { width: 100%; padding: 10px; background: #222; border: 1px solid #333; color: #eee; border-radius: 6px; margin-bottom: 12px; box-sizing: border-box; font-size: 14px; }
+  button { padding: 12px 20px; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  #connect { background: #3b82f6; color: #fff; width: 100%; }
+  #disconnect { background: #dc2626; color: #fff; width: 100%; margin-top: 8px; display: none; }
+  #status { margin: 12px 0; font-size: 13px; padding: 8px; border-radius: 6px; }
+  .ok { background: #065f46; color: #6ee7b7; }
+  .err { background: #7f1d1d; color: #fca5a5; }
+  #videos { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  video { background: #1a1a1a; border-radius: 8px; width: 320px; height: 240px; object-fit: cover; }
+  .local video { border: 2px solid #3b82f6; }
+  .remote video { border: 2px solid #22c55e; }
+  .label { font-size: 12px; color: #999; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<h1>🎤 VoiceVideo Test Client</h1>
+
+<input id="apiUrl" value="">
+<label>API URL (empty = same origin)</label>
+
+<input id="apiKey" value="VVK-81174256645d195a04aa9a9c0bfb002c">
+<label>API Key</label>
+
+<input id="apiSecret" value="afe95156f7f47eb31ab1936d14b102cfc0104464c4f9d8502b6aadede8cc4217">
+<label>API Secret</label>
+
+<input id="livekitUrl" value="ws://localhost:7880">
+<label>LiveKit WebSocket URL (localhost for laptop)</label>
+
+<input id="identity" value="" placeholder="Your name">
+<label>Your Identity</label>
+
+<input id="roomName" value="test-room">
+<label>Room Name</label>
+
+<div id="status"></div>
+<button id="connect">Join Room</button>
+<button id="disconnect">Leave</button>
+
+<div id="videos"></div>
+
+<script type="module">
+import { Room, RoomEvent } from 'https://cdn.jsdelivr.net/npm/livekit-client@2.20.0/dist/livekit-client.esm.mjs';
+
+let room = null;
+let remoteVideos = {};   // identity -> video element
+let remoteAudios = {};   // identity -> audio element
+
+async function getToken() {
+  const [apiUrl, apiKey, apiSecret, roomName, identity] = [
+    'apiUrl', 'apiKey', 'apiSecret', 'roomName', 'identity'
+  ].map(id => document.getElementById(id).value.trim());
+
+  if (!apiKey || !apiSecret) throw new Error('Fill API credentials');
+  if (!roomName) throw new Error('Room name required');
+  if (!identity) throw new Error('Identity required');
+
+  const resp = await fetch(`${apiUrl}/api/v1/token`, {
+    method: 'POST',
+    headers: { 'x-api-key': apiKey, 'x-api-secret': apiSecret, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ room: roomName, identity }),
+  });
+  if (!resp.ok) throw new Error(`Token fetch failed: ${resp.status}`);
+  const data = await resp.json();
+  if (!data.token) throw new Error('No token in response');
+  return data;
+}
+
+function status(msg, type) {
+  const s = document.getElementById('status');
+  s.className = type;
+  s.textContent = msg;
+}
+
+function addVideo(element, label, containerClass) {
+  const wrapper = document.createElement('div');
+  wrapper.className = containerClass;
+  const lbl = document.createElement('div');
+  lbl.className = 'label';
+  lbl.textContent = label;
+  wrapper.appendChild(element);
+  wrapper.appendChild(lbl);
+  document.getElementById('videos').appendChild(wrapper);
+}
+
+document.getElementById('identity').value = 'user-' + Math.random().toString(36).slice(2, 8);
+
+document.getElementById('connect').onclick = async () => {
+  try {
+    status('Fetching token...', 'ok');
+    const data = await getToken();
+    const token = data.token;
+    const wsUrl = document.getElementById('livekitUrl').value.trim();
+
+    // Pre-render tiles for existing participants before connecting
+    const myIdentity = document.getElementById('identity').value.trim();
+    if (data.participants) {
+      for (const p of data.participants) {
+        if (p.identity === myIdentity) continue;
+        const el = document.createElement('video');
+        el.autoplay = true;
+        el.playsInline = true;
+        remoteVideos[p.identity] = el;
+        addVideo(el, `${p.identity} (waiting for track...)`, 'remote');
+      }
+    }
+
+    room = new Room();
+
+    // Register ALL listeners BEFORE connecting — events fire during join handshake
+    room.on(RoomEvent.ParticipantConnected, p => status(`👤 ${p.identity} joined`, 'ok'));
+    room.on(RoomEvent.ParticipantDisconnected, p => {
+      status(`👤 ${p.identity} left`, 'ok');
+      if (remoteVideos[p.identity]) {
+        remoteVideos[p.identity].parentElement.remove();
+        delete remoteVideos[p.identity];
+      }
+      if (remoteAudios[p.identity]) {
+        delete remoteAudios[p.identity];
+      }
+    });
+    room.on(RoomEvent.TrackSubscribed, (track, pub, p) => {
+      if (track.kind === 'audio') {
+        const el = document.createElement('audio');
+        el.autoplay = true;
+        track.attach(el);
+        remoteAudios[p.identity] = el;
+        return;
+      }
+      if (remoteVideos[p.identity]) {
+        track.attach(remoteVideos[p.identity]);
+        remoteVideos[p.identity].parentElement.querySelector('.label').textContent = p.identity + ' (video)';
+      } else {
+        const el = document.createElement('video');
+        el.autoplay = true;
+        el.playsInline = true;
+        track.attach(el);
+        remoteVideos[p.identity] = el;
+        addVideo(el, p.identity + ' (video)', 'remote');
+      }
+    });
+
+    await room.connect(wsUrl, token);
+    status('Connected!', 'ok');
+
+    document.getElementById('connect').style.display = 'none';
+    document.getElementById('disconnect').style.display = 'block';
+
+    const localVideo = document.createElement('video');
+    localVideo.autoplay = true;
+    localVideo.muted = true;
+    localVideo.playsInline = true;
+    addVideo(localVideo, 'You (local)', 'local');
+
+    const camPub = await room.localParticipant.setCameraEnabled(true);
+    await room.localParticipant.setMicrophoneEnabled(true);
+    if (camPub && camPub.videoTrack) camPub.videoTrack.attach(localVideo);
+
+  } catch (e) {
+    status(`Error: ${e.message}`, 'err');
+  }
+};
+
+document.getElementById('disconnect').onclick = async () => {
+  if (room) {
+    room.removeAllListeners();
+    await room.disconnect();
+    room = null;
+  }
+  remoteVideos = {};
+  remoteAudios = {};
+  document.getElementById('videos').innerHTML = '';
+  document.getElementById('connect').style.display = 'block';
+  document.getElementById('disconnect').style.display = 'none';
+  status('Disconnected', 'ok');
+};
+</script>
+</body>
+</html>

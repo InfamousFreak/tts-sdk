@@ -1,0 +1,52 @@
+⠶ Here's the plan. Since I can't write the markdown file to disk here, I'll lay it out:
+
+  ───
+  Stack: Vite + React + TypeScript + @livekit/components-react (hooks only, no pre-built UI)
+
+  Frontend structure (new frontend/ directory):
+
+  ┌────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────┐
+  │ File                               │ Purpose                                                                 │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/api.ts                         │ API client — fetchRooms(), createRoom(), fetchRoomState(), fetchToken() │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/pages/Dashboard.tsx            │ Room list table + create room form at /                                 │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/pages/Room.tsx                 │ Join room, video grid, mic/camera at /room/:name                        │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/components/ParticipantTile.tsx │ Single video tile using useParticipant() hook                           │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/components/ControlBar.tsx      │ Mic/camera toggle + leave button                                        │
+  ├────────────────────────────────────┼─────────────────────────────────────────────────────────────────────────┤
+  │ src/main.tsx                       │ Entry + routing setup                                                   │
+  └────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────┘
+
+  Go server changes (minimal, new routes only):
+
+  ┌─────────────────────────────┬────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Route                       │ Change                                                                                 │
+  ├─────────────────────────────┼────────────────────────────────────────────────────────────────────────────────────────┤
+  │ POST /api/v1/token/frontend │ New — unauthenticated token endpoint (same logic as existing, but no API key required) │
+  ├─────────────────────────────┼────────────────────────────────────────────────────────────────────────────────────────┤
+  │ GET / + GET /assets/*       │ Serve frontend dist/                                                                   │
+  ├─────────────────────────────┼────────────────────────────────────────────────────────────────────────────────────────┤
+  │ SPA catch-all               │ Any unmatched route serves index.html                                                  │
+  └─────────────────────────────┴────────────────────────────────────────────────────────────────────────────────────────┘
+
+  Key hooks used from @livekit/components-react:
+
+  - useRoom() — connect/disconnect from LiveKit
+  - useLocalParticipant() — mic/camera state + controls
+  - useParticipants() / useParticipant(identity) — remote participant state
+  - useTracks() — sorted video/audio track references
+
+  Auth approach: Since it's internal-only, the new /api/v1/token/frontend endpoint doesn't require API key/secret. The Go server already has the LiveKit credentials. Existing authenticated endpoints (POST
+  /api/v1/token, rooms CRUD) stay untouched.
+
+  No pre-built UI components — we use only the headless hooks for state management, build all UI (buttons, tiles, layout) ourselves.
+
+  ───
+  Want me to start implementing? Couple things I want to confirm first:
+
+  1. TypeScript or plain JS? — I'd go TS, keeps it cleaner
+  2. Vite dev server during development? — Run vite dev separately from Go, or just npm run build each time?

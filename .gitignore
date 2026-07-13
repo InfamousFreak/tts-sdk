@@ -1,0 +1,10 @@
+node_modules/
+.env
+*.exe
+voicevideo
+SESSION_DUMP.md
+cert.pem
+key.pem
+clients.json
+finishing.txt
+
