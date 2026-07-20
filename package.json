@@ -1,7 +1,0 @@
-{
-  "dependencies": {
-    "@livekit/components-react": "^2.9.21",
-    "livekit-client": "^2.20.0",
-    "react-router-dom": "^7.18.1"
-  }
-}
