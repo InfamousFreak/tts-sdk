@@ -114,6 +114,58 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the full technical breakdown — syst
 
 ---
 
+## Environment Variables
+
+Every setting the server reads from `.env`. Required variables must be present on startup.
+
+### Required
+
+| Variable | Description |
+|----------|-------------|
+| `VOICEVIDEO_API_KEY` | API key for internal service auth (used with `x-api-key` header) |
+| `VOICEVIDEO_API_SECRET` | API secret for internal service auth (used with `x-api-secret` header) |
+| `LIVEKIT_API_KEY` | LiveKit server API key (must match `livekit.yaml` `keys:` section) |
+| `LIVEKIT_API_SECRET` | LiveKit server API secret (must match `livekit.yaml` `keys:` section) |
+| `VOICEVIDEO_MASTER_KEY` | Master key that unlocks the admin console at `/admin` |
+
+### Optional
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `VOICEVIDEO_LISTEN_ADDR` | `:4000` | HTTP listen address |
+| `LIVEKIT_URL` | `http://localhost:7880` | LiveKit server URL (gRPC + WebSocket) |
+| `VOICEVIDEO_TLS_ADDR` | *(empty = disabled)* | Set to `:443` to enable HTTPS listener |
+| `VOICEVIDEO_TLS_CERT` | `cert.pem` | Path to TLS certificate (auto-generated if missing) |
+| `VOICEVIDEO_TLS_KEY` | `key.pem` | Path to TLS private key (auto-generated if missing) |
+
+### `.env.example`
+
+```bash
+LIVEKIT_URL=http://localhost:7880
+LIVEKIT_API_KEY=APIXxxxxxxxxx
+LIVEKIT_API_SECRET=xxxxxxxxxxxx
+
+VOICEVIDEO_API_KEY=APIXxxxxxxxxx
+VOICEVIDEO_API_SECRET=xxxxxxxxxxxx
+
+VOICEVIDEO_LISTEN_ADDR=:4000
+
+# Optional — enable HTTPS for production / remote access
+# VOICEVIDEO_TLS_ADDR=:443
+# VOICEVIDEO_TLS_CERT=company-cert.pem
+# VOICEVIDEO_TLS_KEY=company-key.pem
+```
+
+---
+
+## Documentation
+
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — system design, file layout, security model, feature catalog
+- **[API.md](API.md)** — full endpoint reference: request/response shapes, auth, curl examples
+- **[INTEGRATION.md](INTEGRATION.md)** — how external services consume VoiceVideo, Go + JS code examples
+
+---
+
 ## Development
 
 ```bash
